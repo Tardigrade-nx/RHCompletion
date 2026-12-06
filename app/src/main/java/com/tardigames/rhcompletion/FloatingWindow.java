@@ -9,6 +9,7 @@ import android.graphics.PixelFormat;
 import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.os.IBinder;
+import android.provider.Settings;
 import android.util.DisplayMetrics;
 import android.view.Display;
 import android.view.Gravity;
@@ -50,11 +51,20 @@ public class FloatingWindow extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        setupWindow();
+        if (Settings.canDrawOverlays(this)) {
+            setupWindow(false);
+        } else if (OverlayPermission.isAccessibilityEnabled(this)) {
+            // No overlay permission available: use the accessibility overlay instead.
+            // The service may still be connecting right after launch, so wait for it.
+            OverlayAccessibilityService.runWhenConnected(() -> setupWindow(true));
+        } else {
+            stopSelf();
+        }
         return START_NOT_STICKY;
     }
 
-    private void setupWindow() {
+    private void setupWindow(boolean useAccessibility) {
+        if (floatView != null) return;
         // Resolve the target display from the saved preference
         DisplayManager displayManager = (DisplayManager) getSystemService(DISPLAY_SERVICE);
         Display display;
@@ -72,7 +82,18 @@ public class FloatingWindow extends Service {
         // Create a context tied to the correct display so WindowManager
         // and LayoutInflater both target that screen
         Context displayContext = createDisplayContext(display);
-        windowManager = (WindowManager) displayContext.getSystemService(WINDOW_SERVICE);
+        if (useAccessibility) {
+            // The accessibility window token is only attached to the service's own
+            // WindowManager, which is bound to the default display.
+            OverlayAccessibilityService a11y = OverlayAccessibilityService.getInstance();
+            if (a11y == null) { stopSelf(); return; }
+            windowManager = (WindowManager) a11y.getSystemService(WINDOW_SERVICE);
+            display = displayManager.getDisplay(Display.DEFAULT_DISPLAY);
+            mDisplayId = Display.DEFAULT_DISPLAY;
+            displayContext = a11y;
+        } else {
+            windowManager = (WindowManager) displayContext.getSystemService(WINDOW_SERVICE);
+        }
 
         // Inflate Layout using the display context
         LayoutInflater inflater = LayoutInflater.from(displayContext);
@@ -104,7 +125,9 @@ public class FloatingWindow extends Service {
 
         // Layout parameters
         int LAYOUT_TYPE;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        if (useAccessibility) {
+            LAYOUT_TYPE = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY;
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             LAYOUT_TYPE = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY;
         } else {
             LAYOUT_TYPE = WindowManager.LayoutParams.TYPE_PHONE;
@@ -160,6 +183,7 @@ public class FloatingWindow extends Service {
     }
 
     public void close() {
+        OverlayAccessibilityService.cancelPending();
         stopSelf();
         if (floatView != null && floatView.isAttachedToWindow()) {
             windowManager.removeView(floatView);

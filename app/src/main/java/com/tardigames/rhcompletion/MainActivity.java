@@ -106,7 +106,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         // Request permission if necessary
-        if (!Settings.canDrawOverlays(this)) {
+        if (!OverlayPermission.canShowOverlay(this)) {
             requestAppearOnTopPermission();
         }
 
@@ -118,7 +118,7 @@ public class MainActivity extends AppCompatActivity {
 
     // Start the floating window service if possible
     private void checkStart() {
-        if (Settings.canDrawOverlays(this)) {
+        if (OverlayPermission.canShowOverlay(this)) {
             startService(new Intent(MainActivity.this, FloatingWindow.class));
             finish();
         } else {
@@ -126,17 +126,20 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    // Request 'Appear on top' permission
+    // Request 'Appear on top' permission, or offer the accessibility fallback
     private void requestAppearOnTopPermission() {
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
         builder.setTitle("Permission Needed");
-        builder.setMessage("Please enable 'Display over other apps' from System Settings.");
+        builder.setMessage("Enable 'Display over other apps' for this app.\n\n"
+                + "If your device says \"Feature not available\" there, choose 'Use Accessibility' "
+                + "and switch on 'RH Completion overlay'. It does not read your screen.");
         builder.setPositiveButton("Open Settings", (dialog, which) -> {
             Intent intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()));
-            startActivityForResult(intent, RESULT_OK);
+            startActivity(intent);
         });
-        AlertDialog dialog = builder.create();
-        dialog.show();
+        builder.setNeutralButton("Use Accessibility", (dialog, which) ->
+                startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        builder.create().show();
     }
 
     private int getDisplayId(int preferredScreen) {

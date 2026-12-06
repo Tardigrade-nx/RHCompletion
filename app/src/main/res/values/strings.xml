@@ -12,4 +12,6 @@
         <item>Primary Screen</item>
         <item>Secondary Screen</item>
     </string-array>
+    <string name="a11y_description">Lets RH Completion show its floating note over games on devices that do not offer the \'Display over other apps\' setting. It does not read or collect anything from your screen.</string>
+    <string name="a11y_service_label">RH Completion overlay</string>
 </resources>
