@@ -1,6 +1,7 @@
 package com.tardigames.rhcompletion;
 
 import android.accessibilityservice.AccessibilityService;
+import android.content.Intent;
 import android.view.accessibility.AccessibilityEvent;
 
 /**
@@ -14,6 +15,7 @@ public class OverlayAccessibilityService extends AccessibilityService {
 
     private static OverlayAccessibilityService instance;
     private static Runnable onConnectedCallback;
+    private Runnable onDisconnected;
 
     public static OverlayAccessibilityService getInstance() {
         return instance;
@@ -30,6 +32,10 @@ public class OverlayAccessibilityService extends AccessibilityService {
 
     public static void cancelPending() {
         onConnectedCallback = null;
+    }
+
+    void setOnDisconnected(Runnable callback) {
+        onDisconnected = callback;
     }
 
     @Override
@@ -51,14 +57,21 @@ public class OverlayAccessibilityService extends AccessibilityService {
     }
 
     @Override
-    public boolean onUnbind(android.content.Intent intent) {
-        instance = null;
+    public boolean onUnbind(Intent intent) {
+        disconnect();
         return super.onUnbind(intent);
     }
 
     @Override
     public void onDestroy() {
-        instance = null;
+        disconnect();
         super.onDestroy();
+    }
+
+    private void disconnect() {
+        if (instance == this) instance = null;
+        Runnable callback = onDisconnected;
+        onDisconnected = null;
+        if (callback != null) callback.run();
     }
 }

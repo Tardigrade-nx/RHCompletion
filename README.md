@@ -17,9 +17,15 @@ Here's an example of a completion photo using the app:
 - Copy the APK file on your device
 - On your device, from a file manager, click on the APK file to install
 
+## Quick Settings button
+
+You can add a 'RH Completion' button in the Quick Settings menu, to open/close the floating note more easily.
+This can be done manually in the Quick Settings menu configuration of your device.
+
 ## Usage
 
 When launching the app for the first time, you will have to give permission for 'Display over other apps'. This is mandatory, for obvious reasons.
+In case the 'Display over other apps' permission is not available on your device, you can use 'Accessibility mode' instead.
 
 Then, you will have to configure:
 - Your nickname (same as the Discord one)
@@ -32,8 +38,3 @@ When the floating note is opened:
 - You can move it anywhere on the screen
 - Close it with the 'X' button (upper-right)
 - Go back to the settings screen with the 'settings' button (upper-left)
-
-### Quick Settings button
-
-Starting with version 1.1, you can add a 'RH Completion' button in the Quick Settings menu, to open/close the floating note more easily.
-This can be done manually in the Quick Settings menu configuration of your device.

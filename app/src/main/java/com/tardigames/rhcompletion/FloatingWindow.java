@@ -2,13 +2,14 @@ package com.tardigames.rhcompletion;
 
 import android.app.ActivityOptions;
 import android.app.Service;
-import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.PixelFormat;
 import android.hardware.display.DisplayManager;
 import android.os.Build;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.provider.Settings;
 import android.util.DisplayMetrics;
 import android.view.Display;
@@ -20,7 +21,7 @@ import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.ImageButton;
 import android.widget.TextView;
-import android.service.quicksettings.TileService;
+import android.widget.Toast;
 
 import androidx.annotation.Nullable;
 
@@ -30,11 +31,23 @@ import java.util.Calendar;
 public class FloatingWindow extends Service {
 
     public static final String EXTRA_DISPLAY_ID = "display_id";
+    private static final long ACCESSIBILITY_CONNECTION_TIMEOUT_MS = 5000;
 
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final Runnable accessibilityConnectionTimeout = () -> {
+        Toast.makeText(this, R.string.a11y_connection_timeout, Toast.LENGTH_LONG).show();
+        close();
+    };
+    private OverlayAccessibilityService accessibilityService;
     private WindowManager windowManager;
     private ViewGroup floatView;
     private int mDisplayId = Display.DEFAULT_DISPLAY;
     static public boolean isRunning = false;
+    private static boolean waitingForAccessibility;
+
+    static boolean isRunningOrWaiting() {
+        return isRunning || waitingForAccessibility;
+    }
 
     @Nullable
     @Override
@@ -43,24 +56,31 @@ public class FloatingWindow extends Service {
     }
 
     @Override
-    public void onCreate() {
-        super.onCreate();
-        isRunning = true;
-        requestTileStateUpdate();
-    }
-
-    @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (isRunning) return START_NOT_STICKY;
+        cancelAccessibilityWait();
         if (Settings.canDrawOverlays(this)) {
             setupWindow(false);
         } else if (OverlayPermission.isAccessibilityEnabled(this)) {
             // No overlay permission available: use the accessibility overlay instead.
             // The service may still be connecting right after launch, so wait for it.
-            OverlayAccessibilityService.runWhenConnected(() -> setupWindow(true));
+            waitingForAccessibility = true;
+            mainHandler.postDelayed(accessibilityConnectionTimeout, ACCESSIBILITY_CONNECTION_TIMEOUT_MS);
+            OverlayAccessibilityService.runWhenConnected(() -> {
+                cancelAccessibilityWait();
+                setupWindow(true);
+            });
         } else {
             stopSelf();
         }
         return START_NOT_STICKY;
+    }
+
+    private void cancelAccessibilityWait() {
+        if (!waitingForAccessibility) return;
+        waitingForAccessibility = false;
+        mainHandler.removeCallbacks(accessibilityConnectionTimeout);
+        OverlayAccessibilityService.cancelPending();
     }
 
     private void setupWindow(boolean useAccessibility) {
@@ -87,6 +107,7 @@ public class FloatingWindow extends Service {
             // WindowManager, which is bound to the default display.
             OverlayAccessibilityService a11y = OverlayAccessibilityService.getInstance();
             if (a11y == null) { stopSelf(); return; }
+            accessibilityService = a11y;
             windowManager = (WindowManager) a11y.getSystemService(WINDOW_SERVICE);
             display = displayManager.getDisplay(Display.DEFAULT_DISPLAY);
             mDisplayId = Display.DEFAULT_DISPLAY;
@@ -149,7 +170,19 @@ public class FloatingWindow extends Service {
         floatWindowLayoutParam.y = 0;
 
         // Add the view to the Window Manager
-        windowManager.addView(floatView, floatWindowLayoutParam);
+        try {
+            windowManager.addView(floatView, floatWindowLayoutParam);
+        } catch (WindowManager.BadTokenException e) {
+            if (!useAccessibility) throw e;
+            // Android can revoke the token before delivering the disconnect callback.
+            close();
+            return;
+        }
+        if (accessibilityService != null) {
+            accessibilityService.setOnDisconnected(this::close);
+        }
+        isRunning = true;
+        RHTile.refreshState();
 
         // Move the floating window on drag
         floatView.setOnTouchListener(new View.OnTouchListener() {
@@ -183,13 +216,18 @@ public class FloatingWindow extends Service {
     }
 
     public void close() {
-        OverlayAccessibilityService.cancelPending();
+        cancelAccessibilityWait();
+        if (accessibilityService != null) {
+            accessibilityService.setOnDisconnected(null);
+            accessibilityService = null;
+        }
         stopSelf();
         if (floatView != null && floatView.isAttachedToWindow()) {
             windowManager.removeView(floatView);
         }
+        floatView = null;
         isRunning = false;
-        requestTileStateUpdate();
+        RHTile.refreshState();
     }
 
     private Display getSecondaryDisplay(DisplayManager displayManager) {
@@ -199,9 +237,5 @@ public class FloatingWindow extends Service {
             }
         }
         return displayManager.getDisplay(Display.DEFAULT_DISPLAY);
-    }
-
-    private void requestTileStateUpdate() {
-        TileService.requestListeningState(this, new ComponentName(this, RHTile.class));
     }
 }

@@ -8,24 +8,36 @@ import android.service.quicksettings.TileService;
 
 public class RHTile extends TileService {
 
-    @Override
-    public void onStartListening() {
-        super.onStartListening();
-        Tile tile = getQsTile();
+    private static RHTile listeningTile;
+
+    static void refreshState() {
+        if (listeningTile == null) return;
+        Tile tile = listeningTile.getQsTile();
+        if (tile == null) return;
         tile.setState(FloatingWindow.isRunning ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
         tile.updateTile();
     }
 
     @Override
+    public void onStartListening() {
+        super.onStartListening();
+        listeningTile = this;
+        refreshState();
+    }
+
+    @Override
+    public void onStopListening() {
+        if (listeningTile == this) listeningTile = null;
+        super.onStopListening();
+    }
+
+    @Override
     public void onClick() {
         super.onClick();
-        Tile tile = getQsTile();
-        if (FloatingWindow.isRunning) {
+        if (FloatingWindow.isRunningOrWaiting()) {
             // Close the floating window
             Intent intent = new Intent(this, FloatingWindow.class);
             stopService(intent);
-            // Update tile
-            tile.setState(Tile.STATE_INACTIVE);
         } else {
             // Start main activity
             Intent intent = new Intent(this, MainActivity.class);
@@ -37,9 +49,6 @@ public class RHTile extends TileService {
             } else {
                 startActivity(intent);
             }
-            // Update tile
-            tile.setState(Tile.STATE_ACTIVE);
         }
-        tile.updateTile();
     }
 }

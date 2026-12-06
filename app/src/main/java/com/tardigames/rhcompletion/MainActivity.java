@@ -1,6 +1,7 @@
 package com.tardigames.rhcompletion;
 
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.hardware.display.DisplayManager;
 import android.net.Uri;
@@ -14,6 +15,7 @@ import android.widget.EditText;
 import android.widget.SeekBar;
 import android.widget.Spinner;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
 import androidx.appcompat.app.AppCompatActivity;
@@ -90,8 +92,7 @@ public class MainActivity extends AppCompatActivity {
         m_button_ok.setOnClickListener(v -> {
             Options.setNickname(String.valueOf(m_editText_nickname.getText()));
             Options.setWidth(m_seekBar_width.getProgress());
-            // Only save screen preference if the spinner is visible
-            if (m_spinner_screen.getVisibility() == View.VISIBLE) {
+            if (m_spinner_screen.getVisibility() == View.VISIBLE && m_spinner_screen.isEnabled()) {
                 int preferredScreen = m_spinner_screen.getSelectedItemPosition();
                 Options.setPreferredScreen(preferredScreen);
                 Options.setPreferredDisplayId(getDisplayId(preferredScreen));
@@ -101,19 +102,33 @@ public class MainActivity extends AppCompatActivity {
         });
 
         // Stop the service if it's already running
-        if (FloatingWindow.isRunning) {
+        if (FloatingWindow.isRunningOrWaiting()) {
             stopService(new Intent(MainActivity.this, FloatingWindow.class));
         }
 
-        // Request permission if necessary
-        if (!OverlayPermission.canShowOverlay(this)) {
-            requestAppearOnTopPermission();
-        }
-
-        // Autostart if configured
         if (Options.getAutostart()) {
             checkStart();
+        } else if (!OverlayPermission.canShowOverlay(this)) {
+            requestAppearOnTopPermission();
         }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (m_spinner_screen.getVisibility() != View.VISIBLE) return;
+
+        boolean usesAccessibility = !Settings.canDrawOverlays(this)
+                && OverlayPermission.isAccessibilityEnabled(this);
+        boolean screenSelectionEnabled = !usesAccessibility;
+        if (m_spinner_screen.isEnabled() != screenSelectionEnabled) {
+            m_spinner_screen.setEnabled(screenSelectionEnabled);
+            m_spinner_screen.setSelection(usesAccessibility
+                    ? Options.SCREEN_PRIMARY : Options.getPreferredScreen());
+        }
+        TextView screenLabel = findViewById(R.id.textView_screen_label);
+        screenLabel.setText(usesAccessibility
+                ? R.string.a11y_primary_screen : R.string.default_screen);
     }
 
     // Start the floating window service if possible
@@ -132,14 +147,25 @@ public class MainActivity extends AppCompatActivity {
         builder.setTitle("Permission Needed");
         builder.setMessage("Enable 'Display over other apps' for this app.\n\n"
                 + "If your device says \"Feature not available\" there, choose 'Use Accessibility' "
-                + "and switch on 'RH Completion overlay'. It does not read your screen.");
+                + "and switch on 'RH Completion overlay'.");
         builder.setPositiveButton("Open Settings", (dialog, which) -> {
             Intent intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()));
-            startActivity(intent);
+            try {
+                startActivity(intent);
+            } catch (ActivityNotFoundException e) {
+                openAccessibilitySettings();
+            }
         });
-        builder.setNeutralButton("Use Accessibility", (dialog, which) ->
-                startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        builder.setNeutralButton("Use Accessibility", (dialog, which) -> openAccessibilitySettings());
         builder.create().show();
+    }
+
+    private void openAccessibilitySettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, R.string.a11y_settings_unavailable, Toast.LENGTH_LONG).show();
+        }
     }
 
     private int getDisplayId(int preferredScreen) {

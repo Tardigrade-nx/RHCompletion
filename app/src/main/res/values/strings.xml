@@ -8,10 +8,14 @@
     <string name="editText_Nickname">Nickname</string>
     <string name="rh_logo_description">RH Logo</string>
     <string name="textView_width">Width: %d%%</string>
+    <string name="default_screen">Default Screen</string>
     <string-array name="screen_options">
         <item>Primary Screen</item>
         <item>Secondary Screen</item>
     </string-array>
     <string name="a11y_description">Lets RH Completion show its floating note over games on devices that do not offer the \'Display over other apps\' setting. It does not read or collect anything from your screen.</string>
     <string name="a11y_service_label">RH Completion overlay</string>
+    <string name="a11y_settings_unavailable">Accessibility settings are unavailable on this device.</string>
+    <string name="a11y_primary_screen">Accessibility mode uses the primary screen.</string>
+    <string name="a11y_connection_timeout">Couldn’t open the note. Check that RH Completion overlay is enabled in Accessibility settings.</string>
 </resources>
